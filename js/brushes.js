@@ -18,12 +18,12 @@ export class BrushEngine {
     // o: { tool, rgb, size(半徑，畫布像素), density 濃淡 0–1, wetness 乾濕 0–1, opacity 0–1, seed }
     this.o = o; this.rng = seededRandom(o.seed || 1); this.active = true;
     this.last = { ...pt, w: this.widthAt(pt) }; this.prev = null;
-    this.speed = 0; this.travel = 0; this.sinceStamp = 0; this.carry = 0; this.lastN = null; this.anchor = null;
+    this.speed = 0; this.travel = 0; this.travel2 = 0; this.sinceStamp = 0; this.carry = 0; this.lastN = null; this.anchor = null;
     if (o.tool === 'ink') {
       const K = clamp(Math.round(o.size / 2.2), 8, 28);
       this.bristles = Array.from({ length: K }, (_, i) => ({
         o: -1 + (2 * (i + .5)) / K + (this.rng() - .5) * (.5 / K),
-        load: .75 + this.rng() * .25, wob: 0,
+        load: .75 + this.rng() * .25, wob: 0, on: true,
       }));
     }
     this.history.begin();
@@ -60,11 +60,23 @@ export class BrushEngine {
 
   /* ---------- 水墨毛筆：一根根筆毛分開畫，墨量會用完，速度快就飛白 ---------- */
   ink(a, b, len) {
+    // 手勢一幀可能移動很遠：切成小段再畫，線條才圓順、不會一格一格
+    const seg = Math.max(2, Math.min(a.w, b.w) * .45), n = Math.max(1, Math.ceil(len / seg));
+    let p = a;
+    for (let i = 1; i <= n; i++) {
+      const u = i / n, q = { ...b, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, w: a.w + (b.w - a.w) * u };
+      this.inkSeg(p, q, len / n);
+      p = q;
+    }
+  }
+
+  inkSeg(a, b, len) {
     const o = this.o, ctx = this.ctx, r = this.rng;
     const dx = (b.x - a.x) / len, dy = (b.y - a.y) / len, n = { x: -dy, y: dx };
     const n0 = this.lastN || n; this.lastN = n;
-    const dry = 1 - o.wetness, sp = clamp(this.speed / 3200, 0, 1);
-    const ramp = clamp(this.travel / (o.size * 1.2), .35, 1);           // 起筆較細
+    const dry = 1 - o.wetness, sp = clamp(this.speed / 5000, 0, 1);
+    this.travel2 = (this.travel2 || 0) + len;
+    const ramp = clamp(this.travel2 / (o.size * 1.2), .35, 1);          // 起筆較細
     const spread = b.spread ? 1.8 : 1;
     const base = o.opacity * (.16 + .84 * o.density);
     const K = this.bristles.length, lw = Math.max(.8, (b.w * 2 / K) * (b.spread ? .9 : 1.6));
@@ -73,11 +85,13 @@ export class BrushEngine {
     ctx.lineWidth = lw;
     for (const br of this.bristles) {
       br.load = Math.max(0, br.load - len * dry * .00035 * (.5 + r()));
-      const skip = clamp(dry * (sp * .85 + (1 - br.load) * .9) - .12, 0, .95);
-      if (r() < skip) continue;
-      br.wob = clamp(br.wob + (r() - .5) * .03, -.08, .08);   // 筆毛慢慢飄移，線條才連續
+      // 飛白：筆毛「斷」或「接」都會持續一段距離，形成乾擦的長條，而不是虛線
+      const skip = clamp(dry * (sp * .85 + (1 - br.load) * .9) - .12, 0, .95), k = len / Math.max(4, b.w);
+      if (br.on ? r() < skip * .35 * k : r() < (1 - skip) * .6 * k) br.on = !br.on;
+      if (!br.on) continue;
+      br.wob = clamp(br.wob + (r() - .5) * .03, -.08, .08);
       const wob = br.wob;
-      ctx.strokeStyle = rgba(o.rgb, base * (.4 + .6 * br.load));
+      ctx.strokeStyle = rgba(o.rgb, base * (.4 + .6 * br.load) * .8);
       ctx.beginPath();
       ctx.moveTo(a.x + n0.x * (br.o + wob) * wa, a.y + n0.y * (br.o + wob) * wa);
       ctx.lineTo(b.x + n.x * (br.o + wob) * wb, b.y + n.y * (br.o + wob) * wb);
@@ -93,7 +107,7 @@ export class BrushEngine {
       ctx.globalAlpha = 1;
     }
     // 快速又濕：潑墨飛濺
-    if (sp > .7 && o.wetness > .35 && r() < (sp - .7) * 1.6) this.splash(b, dx, dy, base);
+    if (sp > .7 && o.wetness > .35 && r() < (sp - .7) * 1.6 * (len / Math.max(4, b.w))) this.splash(b, dx, dy, base);
     this.history.extend(b.x, b.y, b.w * spread * 3 + 4);
   }
 

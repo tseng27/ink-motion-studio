@@ -14,7 +14,9 @@ export class ArtBoard {
       container.append(c);
       return c;
     };
-    this.music = make('music'); this.paint = make('paint'); this.overlay = make('overlay');
+    this.cam = make('cam'); this.music = make('music'); this.paint = make('paint'); this.overlay = make('overlay');
+    this.cam.width = this.cam.height = 800;            // 鏡像攝影機畫面：只顯示、不匯出
+    this.camCtx = this.cam.getContext('2d');
     for (const c of [this.music, this.paint]) c.width = c.height = ART_SIZE;
     this.musicCtx = this.music.getContext('2d');
     this.paintCtx = this.paint.getContext('2d');

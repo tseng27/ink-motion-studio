@@ -134,11 +134,11 @@ function setHover(el) { if (hoverEl === el) return; hoverEl?.classList.remove('g
 /* ---------- 攝影機＋手勢 ---------- */
 const gestures = new GestureController({
   canDraw,
-  mapPen(nx, ny) {                         // 攝影機畫面中間 76% 對應整張畫布，手不必伸到邊邊
-    const u = (nx - .12) / .76, v = (ny - .1) / .8;
+  mapPen(nx, ny) {                         // 攝影機畫面中間的正方形區域對應整張畫布（和畫布上的鏡像畫面對齊）
+    const R = camRegion(), u = (nx - R.x0) / R.w, v = (ny - R.y0) / R.h;
     return { x: u * ART_SIZE, y: v * ART_SIZE, inside: u >= -.02 && u <= 1.02 && v >= -.02 && v <= 1.02 };
   },
-  mapScreen(nx, ny) { const r = board.rect(); return { x: r.left + (nx - .12) / .76 * r.width, y: r.top + (ny - .1) / .8 * r.height }; },
+  mapScreen(nx, ny) { const r = board.rect(), R = camRegion(); return { x: r.left + (nx - R.x0) / R.w * r.width, y: r.top + (ny - R.y0) / R.h * r.height }; },
   penDown: pt => pen.down(pt, 'hand'), penMove: pt => pen.move(pt, 'hand'), penUp: () => pen.up('hand'),
   paletteOpen: openPalette, paletteClose: closePalette, paletteIsOpen: () => !$('gpal').hidden,
   paletteHover(x, y) {
@@ -147,6 +147,8 @@ const gestures = new GestureController({
   },
   paletteClick(el) { el.click(); el.animate?.([{ transform: 'scale(.92)' }, { transform: 'none' }], 180); },
 });
+// 攝影機畫面中取一塊「正方形」對應畫布：高 86%，寬依攝影機長寬比換算，畫面才不會被拉扁
+function camRegion() { const h = .86, w = Math.min(.92, h / (gestures.aspect || 4 / 3)); return { x0: (1 - w) / 2, y0: (1 - h) / 2, w, h }; }
 const tracker = new HandTracker($('cam'), {
   onHands: (hands, now) => {
     const v = $('cam'); if (v.videoWidth) gestures.aspect = v.videoWidth / v.videoHeight;
@@ -269,13 +271,29 @@ function frame(now) {
     drawMeter(analyzer.playing ? f : null);
     $('songProgress').value = f?.progress || 0;
   }
+  drawCamOnCanvas();
   drawOverlay(now);
   drawSkeleton();
+}
+function drawCamOnCanvas() {
+  const v = $('cam'), on = tracker.running && canDraw() && $('camOnCanvas').checked && v.readyState >= 2 && v.videoWidth;
+  $('art').classList.toggle('showCam', !!on);
+  if (!on) return;
+  const g = board.camCtx, R = camRegion(), W = board.cam.width;
+  g.save(); g.translate(W, 0); g.scale(-1, 1);           // 鏡像：像照鏡子
+  g.drawImage(v, (1 - R.x0 - R.w) * v.videoWidth, R.y0 * v.videoHeight, R.w * v.videoWidth, R.h * v.videoHeight, 0, 0, W, W);
+  g.restore();
 }
 function drawOverlay(now) {
   const g = board.overlayCtx, k = board.overlayScale || 1;
   g.clearRect(0, 0, board.overlay.width, board.overlay.height);
   const r = board.rect();
+  if ($('art').classList.contains('showCam')) for (const t of gestures.tracks) {   // 畫布上的手部骨架
+    g.strokeStyle = t.role === 'pen' ? 'rgba(226,85,58,.75)' : t.role === 'aux' ? 'rgba(240,184,74,.8)' : 'rgba(150,150,150,.5)';
+    g.lineWidth = 4; g.lineCap = 'round'; g.beginPath();
+    for (const [a, b] of BONES) { const p = gestures.h.mapPen(t.pts[a].x, t.pts[a].y), q = gestures.h.mapPen(t.pts[b].x, t.pts[b].y); g.moveTo(p.x * k, p.y * k); g.lineTo(q.x * k, q.y * k); }
+    g.stroke();
+  }
   for (const t of gestures.tracks) {
     if (!t.cursor || t.role === 'ignore') continue;
     if (t.role === 'pen') {
@@ -320,7 +338,7 @@ function drawSkeleton() {
     g.fillText(t.role === 'pen' ? '畫筆' : t.role === 'aux' ? '調色' : '', t.pts[0].x * c.width - 14, t.pts[0].y * c.height + 18);
   }
   // 有效範圍框（對應整張畫布）
-  g.strokeStyle = '#ffffff55'; g.setLineDash([4, 4]); g.strokeRect(.12 * c.width, .1 * c.height, .76 * c.width, .8 * c.height); g.setLineDash([]);
+  g.strokeStyle = '#ffffff55'; g.setLineDash([4, 4]); { const R = camRegion(); g.strokeRect(R.x0 * c.width, R.y0 * c.height, R.w * c.width, R.h * c.height); } g.setLineDash([]);
 }
 
 /* ---------- 提示 ---------- */
@@ -418,6 +436,9 @@ $('penMode').onchange = e => { S.penMode = gestures.penMode = e.target.value; st
 $('oneHand').checked = S.oneHand;
 $('oneHand').onchange = e => { S.oneHand = e.target.checked; store.set('oneHand', S.oneHand); if (tracker.running) { stopCamera(); startCamera(); } };
 $('btnCalib').onclick = calibrate;
+const camAlpha = () => { $('art').style.setProperty('--camAlpha', $('camAlpha').value / 100); $('camAlpha').nextElementSibling.textContent = $('camAlpha').value + '%'; store.set('camAlpha', +$('camAlpha').value); };
+$('camAlpha').value = store.get('camAlpha', 40); $('camAlpha').oninput = camAlpha; camAlpha();
+$('camOnCanvas').checked = store.get('camOnCanvas', true); $('camOnCanvas').onchange = e => store.set('camOnCanvas', e.target.checked);
 $('calibCancel').onclick = () => { gestures.calib = null; $('calib').hidden = true; };
 addEventListener('keydown', e => {
   if ($('studio').hidden || e.target.matches('input,select')) return;
@@ -436,4 +457,4 @@ requestAnimationFrame(frame);
 show('home');
 
 // 測試用（網址加 ?test）
-if (new URLSearchParams(location.search).has('test')) window.__ims = { S, board, history, brush, gestures, painter, analyzer, player, pen, enterMode, setTool, setColor, getAudio };
+if (new URLSearchParams(location.search).has('test')) window.__ims = { S, board, history, brush, gestures, painter, analyzer, player, pen, enterMode, setTool, setColor, getAudio, tracker };

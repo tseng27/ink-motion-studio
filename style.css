@@ -82,6 +82,8 @@ progress{width:100%;height:8px;accent-color:var(--accent)}
 #art{position:relative;background:#f3ecdf;box-shadow:0 8px 40px #0008;touch-action:none;user-select:none;-webkit-user-select:none}
 #art .layer{position:absolute;inset:0;width:100%;height:100%}
 #art.hideMusic .music,#art.hidePaint .paint{display:none}
+#art .cam{opacity:var(--camAlpha,.4);visibility:hidden}
+#art.showCam .cam{visibility:visible}
 #art .overlay{cursor:crosshair}
 #playCanvas{position:absolute;inset:0}
 .empty{position:absolute;color:var(--muted);text-align:center;font-size:18px;line-height:1.8}
