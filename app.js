@@ -119,7 +119,34 @@ function buildPalette() {
   add('✕ 關閉調色盤，回到畫圖', 'gclose', closePalette);
   refreshPalette();
 }
+function buildDock() {
+  $('dockTop').innerHTML = TOOLS.map(t => `<button data-dtool="${t.id}" title="${t.name}"><span>${t.icon}</span>${t.name}</button>`).join('')
+    + '<button data-dsize="-10" title="筆變細"><span>－</span>細</button><button data-dsize="10" title="筆變粗"><span>＋</span>粗</button>';
+  $('dockLeft').innerHTML = COLORS.slice(0, 10).map(([n, c]) => `<button data-dcolor="${c}" title="${n}" aria-label="${n}" style="background:${c}"></button>`).join('');
+  for (const d of [$('dockTop'), $('dockLeft')]) d.onclick = e => { const b = e.target.closest('button'); if (b) dockAct(b); };
+}
+function dockAct(b) {
+  if (b.dataset.dtool) setTool(b.dataset.dtool);
+  else if (b.dataset.dcolor) setColor(b.dataset.dcolor);
+  else if (b.dataset.dsize) { S.size = clamp(S.size + +b.dataset.dsize, 2, 100); showSliders(); refreshPalette(); }
+  b.animate?.([{ transform: 'scale(.85)' }, { transform: 'none' }], 200);
+  const name = b.dataset.dtool ? TOOLS.find(t => t.id === b.dataset.dtool).name : b.dataset.dcolor ? COLORS.find(c => c[1] === b.dataset.dcolor)[0] : `粗細 ${S.size}`;
+  toast('已選：' + name);
+}
+const DWELL_MS = 700;
+const dockButtonAt = (x, y) => $('art').classList.contains('handDock') ? document.elementFromPoint(x, y)?.closest('.dock button') || null : null;
+// 手停在快選按鈕上：計時 0.7 秒後選取；離開再回來才會再選一次
+function dockDwell(t, x, y, now) {
+  const b = dockButtonAt(x, y);
+  if (b !== t.dockEl) { t.dockEl?.classList.remove('dwell'); t.dockEl = b; t.dockSince = now; t.dockDone = false; b?.classList.add('dwell'); }
+  t.dockProg = 0;
+  if (!b || t.dockDone) return;
+  t.dockProg = Math.min(1, (now - t.dockSince) / DWELL_MS);
+  if (t.dockProg >= 1) { t.dockDone = true; t.dockProg = 0; dockAct(b); }
+}
 function refreshPalette() {
+  for (const b of document.querySelectorAll('[data-dtool]')) b.classList.toggle('on', b.dataset.dtool === S.tool);
+  for (const b of document.querySelectorAll('[data-dcolor]')) b.classList.toggle('on', b.dataset.dcolor === S.color);
   for (const b of document.querySelectorAll('#gpalGrid [data-gtool]')) b.classList.toggle('on', b.dataset.gtool === S.tool);
   for (const b of document.querySelectorAll('#gpalGrid [data-gcolor]')) b.classList.toggle('on', b.dataset.gcolor === S.color);
   const v1 = document.querySelector('[data-gvalue="1"]'), v2 = document.querySelector('[data-gvalue="2"]');
@@ -135,8 +162,9 @@ function setHover(el) { if (hoverEl === el) return; hoverEl?.classList.remove('g
 const gestures = new GestureController({
   canDraw,
   mapPen(nx, ny) {                         // 攝影機畫面中間的正方形區域對應整張畫布（和畫布上的鏡像畫面對齊）
-    const R = camRegion(), u = (nx - R.x0) / R.w, v = (ny - R.y0) / R.h;
-    return { x: u * ART_SIZE, y: v * ART_SIZE, inside: u >= -.02 && u <= 1.02 && v >= -.02 && v <= 1.02 };
+    const R = camRegion(), u = (nx - R.x0) / R.w, v = (ny - R.y0) / R.h, r = board.rect();
+    const overDock = !!dockButtonAt(r.left + u * r.width, r.top + v * r.height);   // 停在快選按鈕上時不畫
+    return { x: u * ART_SIZE, y: v * ART_SIZE, inside: !overDock && u >= -.02 && u <= 1.02 && v >= -.02 && v <= 1.02 };
   },
   mapScreen(nx, ny) { const r = board.rect(), R = camRegion(); return { x: r.left + (nx - R.x0) / R.w * r.width, y: r.top + (ny - R.y0) / R.h * r.height }; },
   penDown: pt => pen.down(pt, 'hand'), penMove: pt => pen.move(pt, 'hand'), penUp: () => pen.up('hand'),
@@ -281,6 +309,7 @@ function frame(now) {
 function drawCamOnCanvas() {
   const v = $('cam'), on = tracker.running && canDraw() && $('camOnCanvas').checked && v.readyState >= 2 && v.videoWidth;
   $('art').classList.toggle('showCam', !!on);
+  $('art').classList.toggle('handDock', tracker.running && canDraw());
   if (!on) return;
   const g = board.camCtx, R = camRegion(), W = board.cam.width;
   g.save(); g.translate(W, 0); g.scale(-1, 1);           // 鏡像：像照鏡子
@@ -296,6 +325,16 @@ function drawOverlay(now) {
     g.lineWidth = 4; g.lineCap = 'round'; g.beginPath();
     for (const [a, b] of BONES) { const p = gestures.h.mapPen(t.pts[a].x, t.pts[a].y), q = gestures.h.mapPen(t.pts[b].x, t.pts[b].y); g.moveTo(p.x * k, p.y * k); g.lineTo(q.x * k, q.y * k); }
     g.stroke();
+  }
+  for (const t of gestures.tracks) {                    // 手停在快選按鈕上
+    if (!t.cursor || t.role === 'ignore' || !$('gpal').hidden) { t.dockProg = 0; continue; }
+    const sx = t.role === 'pen' ? r.left + t.cursor.x / ART_SIZE * r.width : t.cursor.x, sy = t.role === 'pen' ? r.top + t.cursor.y / ART_SIZE * r.height : t.cursor.y;
+    if (t.role === 'pen' && t.state === 'down') { t.dockProg = 0; continue; }
+    dockDwell(t, sx, sy, now);
+    if (t.dockProg > 0) {
+      const x = (sx - r.left) / r.width * board.overlay.width, y = (sy - r.top) / r.height * board.overlay.height;
+      g.strokeStyle = '#f0b84a'; g.lineWidth = 7; g.beginPath(); g.arc(x, y, 34, -Math.PI / 2, -Math.PI / 2 + t.dockProg * 6.283); g.stroke();
+    }
   }
   for (const t of gestures.tracks) {
     if (!t.cursor || t.role === 'ignore') continue;
@@ -335,7 +374,7 @@ function updateHint() {
   if (S.mode === 'music') h = !analyzer.audio ? '① 匯入你的歌曲 ② 選風格與色彩 ③ 按播放，畫面會隨音樂長出來。' : painter.frozen ? '畫面已凍結。滿意就按「💾 儲存 PNG」。' : '播放中會持續生成；按「❄ 凍結畫面」可停在喜歡的時刻。';
   else if (!$('gpal').hidden) h = '調色盤開著：用調色手的食指指著選項，捏合確認（或直接用手指點）。';
   else if (S.mode === 'mix' && !painter.frozen && analyzer.playing) h = '音樂正在畫底圖。按「❄ 凍結畫面」後，再用手勢或手指加上你的筆觸。';
-  else if (tracker.running) h = S.penMode === 'pinch' ? '畫筆手：拇指食指捏住就畫，放開抬筆。調色手：握拳 0.5 秒叫出調色盤。' : '畫筆手：握拳＝提筆，張開＝落筆，拇指食指越近越細。調色手：握拳 0.5 秒叫出調色盤。';
+  else if (tracker.running) h = S.penMode === 'pinch' ? '換筆刷、換顏色：把手移到畫布上方的筆刷或左邊的色票，停 0.7 秒。畫畫：拇指食指捏住就畫，放開抬筆。' : '換筆刷、換顏色：把手移到畫布上方的筆刷或左邊的色票，停 0.7 秒。畫畫：握拳＝提筆，張開＝落筆，拇指食指越近越細。';
   else h = S.mode === 'mix' ? '先匯入歌曲生成底圖，再用手指或手勢加筆觸。' : '用手指或觸控筆直接在畫布上畫；按「📷 開啟攝影機」改用手勢。';
   $('hint').textContent = h;
 }
@@ -436,7 +475,7 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pen.up('touch'); pen.up('hand'); } });
 
 /* ---------- 啟動 ---------- */
-buildBrushPanel(); buildPalette(); buildMusicPanel();
+buildBrushPanel(); buildDock(); buildPalette(); buildMusicPanel();
 setTool('ink'); setColor('#1c1a18');
 gestures.penMode = S.penMode;
 if (S.hand) setHand(S.hand);

@@ -142,3 +142,16 @@ dialog h2{margin-top:0}
   .exportBody{grid-template-columns:1fr}
   .bar button{padding:6px 9px}
 }
+
+/* 畫布上的快選列：開攝影機時出現；手停在按鈕上 0.7 秒＝選取，也可以直接點 */
+.dock{position:absolute;z-index:3;display:none;gap:8px;padding:8px;background:#1c1b19b3;border-radius:16px;backdrop-filter:blur(2px)}
+#art.handDock .dock{display:flex}
+#dockTop{top:8px;left:50%;transform:translateX(-50%)}
+#dockLeft{left:8px;top:50%;transform:translateY(-50%);flex-direction:column}
+.dock button{position:relative;min-height:0;border-width:3px;padding:0}
+#dockTop button{width:clamp(48px,7.5vmin,76px);height:clamp(48px,7.5vmin,76px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(10px,1.5vmin,13px);line-height:1.1;white-space:normal}
+#dockTop button span{font-size:clamp(18px,3.4vmin,30px)}
+#dockLeft button{width:clamp(34px,5.4vmin,56px);height:clamp(34px,5.4vmin,56px);border-radius:50%;border-color:#0008}
+.dock button.on{outline:4px solid #fff;outline-offset:2px}
+#dockLeft button.on{outline-color:#ffd45a}
+.dock button.dwell{outline:4px solid var(--accent2);outline-offset:2px}
