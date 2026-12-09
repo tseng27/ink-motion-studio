@@ -47,11 +47,7 @@
     <aside id="side">
       <section id="camPanel" class="panel">
         <h2>攝影機與手勢</h2>
-        <div class="camBox">
-          <video id="cam" playsinline muted></video>
-          <canvas id="camSkel"></canvas>
-          <div id="camOff">攝影機未開啟<br><small>不開也可以直接用手指在畫布上畫</small></div>
-        </div>
+        <video id="cam" playsinline muted hidden></video>
         <div id="camStatus" class="status off"><i></i><span>攝影機未開啟</span></div>
         <div id="handStatus" class="handStatus"></div>
         <div class="row">
@@ -69,7 +65,7 @@
           </select>
         </label>
         <label class="row chk"><input type="checkbox" id="camOnCanvas" checked> 在畫布上顯示自己（鏡像），直接看著手畫</label>
-        <label class="slider">鏡像畫面濃淡 <input type="range" id="camAlpha" min="10" max="80" value="40"><output></output></label>
+        <label class="slider">鏡像畫面濃淡 <input type="range" id="camAlpha" min="10" max="90" value="60"><output></output></label>
         <label class="row chk"><input type="checkbox" id="oneHand"> 單手模式（調色改用觸控，平板較順）</label>
         <button id="btnCalib">🎯 重新校準手勢</button>
       </section>
@@ -107,6 +103,10 @@
 
     <main id="stage">
       <div id="art"></div>
+      <div id="camStart" class="camStart" hidden>
+        <button id="btnCam2" class="primary">📷 開啟攝影機：畫布就是你的鏡子</button>
+        <small id="camStartMsg">也可以不開，直接用手指或滑鼠在畫布上畫</small>
+      </div>
       <div id="gpal" hidden>
         <div class="gpalHead">調色盤 <small>食指指著選項、捏合確認；再握拳 0.5 秒收起</small></div>
         <div id="gpalGrid" class="gpalGrid"></div>

@@ -61,7 +61,7 @@ const brushOptions = () => ({
   tool: S.tool, rgb: hexToRgb(S.color), size: 2 + S.size * .9, density: S.density / 100, wetness: S.wetness / 100,
   opacity: S.opacity / 100, seed: (Date.now() ^ (seedCounter++ * 2654435761)) >>> 0,
 });
-let penOwner = null;                // 'touch' 或 'hand'：同一時間只有一個來源在畫
+let penOwner = null, touchUsed = false;   // 學生開始用手指畫，就收起「開啟攝影機」提示卡                // 'touch' 或 'hand'：同一時間只有一個來源在畫
 const pen = {
   down(pt, who) { if (penOwner) return; penOwner = who; brush.begin(pt, brushOptions()); brush.move(pt); },
   move(pt, who) { if (penOwner === who) brush.move(pt); },
@@ -69,7 +69,7 @@ const pen = {
 };
 const pointer = attachPointer(board, board.overlay, {
   canDraw: () => canDraw() && $('gpal').hidden,
-  down: pt => pen.down(pt, 'touch'), move: pt => pen.move(pt, 'touch'), up: () => pen.up('touch'),
+  down: pt => { touchUsed = true; updateCamStart(); pen.down(pt, 'touch'); }, move: pt => pen.move(pt, 'touch'), up: () => pen.up('touch'),
 });
 
 function buildBrushPanel() {
@@ -160,7 +160,11 @@ let lastHands = [];
 function setCamStatus(state, text) {
   const el = $('camStatus'); el.className = 'status ' + state; el.querySelector('span').textContent = text;
   const on = state === 'on' || state === 'starting';
-  $('btnCam').hidden = on; $('btnCamStop').hidden = !on; $('camOff').hidden = state === 'on';
+  $('btnCam').hidden = on; $('btnCamStop').hidden = !on;
+  $('btnCam2').disabled = state === 'starting';
+  $('btnCam2').textContent = state === 'starting' ? '⏳ ' + text : '📷 開啟攝影機：畫布就是你的鏡子';
+  $('camStartMsg').textContent = state === 'error' ? text : '也可以不開，直接用手指或滑鼠在畫布上畫';
+  updateCamStart();
   $('camChip').hidden = !(state === 'on' && (S.maxCanvas || $('topbar').hidden));
   if (state !== 'on') { gestures.reset(); lastHands = []; }
   updateHint();
@@ -273,7 +277,6 @@ function frame(now) {
   }
   drawCamOnCanvas();
   drawOverlay(now);
-  drawSkeleton();
 }
 function drawCamOnCanvas() {
   const v = $('cam'), on = tracker.running && canDraw() && $('camOnCanvas').checked && v.readyState >= 2 && v.videoWidth;
@@ -325,23 +328,8 @@ function drawOverlay(now) {
   if ($('handStatus').innerHTML !== html) $('handStatus').innerHTML = html;
   if (gestures.calibrating) $('calibProg').value = gestures.calibrating.progress || 0;
 }
-function drawSkeleton() {
-  const c = $('camSkel'), box = c.parentElement;
-  if (c.width !== box.clientWidth) { c.width = box.clientWidth; c.height = box.clientHeight; }
-  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
-  for (const t of gestures.tracks) {
-    g.strokeStyle = t.role === 'pen' ? '#ff5a36' : t.role === 'aux' ? '#f0b84a' : '#888'; g.lineWidth = 3;
-    g.beginPath();
-    for (const [a, b] of BONES) { g.moveTo(t.pts[a].x * c.width, t.pts[a].y * c.height); g.lineTo(t.pts[b].x * c.width, t.pts[b].y * c.height); }
-    g.stroke();
-    g.fillStyle = g.strokeStyle; g.font = 'bold 14px sans-serif';
-    g.fillText(t.role === 'pen' ? '畫筆' : t.role === 'aux' ? '調色' : '', t.pts[0].x * c.width - 14, t.pts[0].y * c.height + 18);
-  }
-  // 有效範圍框（對應整張畫布）
-  g.strokeStyle = '#ffffff55'; g.setLineDash([4, 4]); { const R = camRegion(); g.strokeRect(R.x0 * c.width, R.y0 * c.height, R.w * c.width, R.h * c.height); } g.setLineDash([]);
-}
-
 /* ---------- 提示 ---------- */
+function updateCamStart() { $('camStart').hidden = touchUsed || tracker.running || !!tracker.stream || !canDraw() || $('studio').hidden; }
 function updateHint() {
   let h = '';
   if (S.mode === 'music') h = !analyzer.audio ? '① 匯入你的歌曲 ② 選風格與色彩 ③ 按播放，畫面會隨音樂長出來。' : painter.frozen ? '畫面已凍結。滿意就按「💾 儲存 PNG」。' : '播放中會持續生成；按「❄ 凍結畫面」可停在喜歡的時刻。';
@@ -367,7 +355,7 @@ async function enterMode(m) {
   $('btnClear').textContent = m === 'mix' ? '🗑 清空手繪' : '🗑 清空';
   board.setLayers(m !== 'draw', m !== 'music');
   board.overlay.style.cursor = draws ? 'crosshair' : 'default';
-  applyBackground(); fitBoard(); updateButtons(); updateHint();
+  applyBackground(); fitBoard(); updateButtons(); updateHint(); updateCamStart();
   if (draws && !S.hand) await askHand();
 }
 function leaveStudio() { stopCamera(); analyzer.pause(); pointer.cancel(); closePalette(); }
@@ -428,7 +416,7 @@ const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() 
 $('btnFull').onclick = fullscreen; $('btnFull2').onclick = fullscreen;
 $('btnHideBar').onclick = () => { $('topbar').hidden = true; $('showBar').hidden = false; $('camChip').hidden = !tracker.running; requestAnimationFrame(fitBoard); };
 $('showBar').onclick = () => { $('topbar').hidden = false; $('showBar').hidden = true; $('camChip').hidden = !(tracker.running && S.maxCanvas); requestAnimationFrame(fitBoard); };
-$('btnCam').onclick = startCamera;
+$('btnCam').onclick = startCamera; $('btnCam2').onclick = startCamera;
 $('btnCamStop').onclick = stopCamera; $('chipStop').onclick = stopCamera;
 document.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => setHand(b.dataset.hand));
 $('penMode').value = S.penMode;
@@ -436,8 +424,8 @@ $('penMode').onchange = e => { S.penMode = gestures.penMode = e.target.value; st
 $('oneHand').checked = S.oneHand;
 $('oneHand').onchange = e => { S.oneHand = e.target.checked; store.set('oneHand', S.oneHand); if (tracker.running) { stopCamera(); startCamera(); } };
 $('btnCalib').onclick = calibrate;
-const camAlpha = () => { $('art').style.setProperty('--camAlpha', $('camAlpha').value / 100); $('camAlpha').nextElementSibling.textContent = $('camAlpha').value + '%'; store.set('camAlpha', +$('camAlpha').value); };
-$('camAlpha').value = store.get('camAlpha', 40); $('camAlpha').oninput = camAlpha; camAlpha();
+const camAlpha = () => { $('art').style.setProperty('--camAlpha', $('camAlpha').value / 100); $('camAlpha').nextElementSibling.textContent = $('camAlpha').value + '%'; store.set('camAlpha2', +$('camAlpha').value); };
+$('camAlpha').value = store.get('camAlpha2', 60); $('camAlpha').oninput = camAlpha; camAlpha();
 $('camOnCanvas').checked = store.get('camOnCanvas', true); $('camOnCanvas').onchange = e => store.set('camOnCanvas', e.target.checked);
 $('calibCancel').onclick = () => { gestures.calib = null; $('calib').hidden = true; };
 addEventListener('keydown', e => {
