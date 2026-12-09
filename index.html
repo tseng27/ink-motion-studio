@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1b19">
+<title>INK MOTION STUDIO｜聲音 × 手勢 × 繪畫互動藝術實驗室</title>
+<meta name="claude:search" content="給高中美術課使用的互動藝術平台：用手勢或觸控畫水墨與抽象畫、把匯入的歌曲生成抽象畫、把圖片用掃描線演奏成音樂並比較兩張圖。深色工作室介面搭配正方形畫布，可輸出 PNG 與 WAV。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===================== 首頁 ===================== -->
+<section id="home" class="screen">
+  <div class="homeInner">
+    <p class="kicker">聲音 × 手勢 × 繪畫互動藝術實驗室</p>
+    <h1>INK MOTION STUDIO</h1>
+    <p class="lead">把《我的家鄉的聲音》變成畫面，也把畫面變回聲音。最後完成一張屬於你的正方形 CD 封面。</p>
+    <div class="modes">
+      <button class="mode" data-mode="draw"><span class="mIcon">✋</span><b>身體繪畫</b><small>Gesture to Art</small><span>用雙手在攝影機前作畫；沒有攝影機也能用手指觸控。</span></button>
+      <button class="mode" data-mode="music"><span class="mIcon">🎵</span><b>聲音繪畫</b><small>Music to Art</small><span>匯入你的歌曲，音量、頻率與節奏自動長成抽象畫。</span></button>
+      <button class="mode" data-mode="mix"><span class="mIcon">🎨</span><b>混合創作</b><small>Music + Gesture</small><span>先用音樂生成底圖，再用手勢或觸控加上你的筆觸。</span></button>
+      <button class="mode" data-mode="play"><span class="mIcon">🎹</span><b>圖像演奏</b><small>Art to Music</small><span>匯入手繪或 AI 圖片，掃描線把色彩與線條演奏出來。</span></button>
+    </div>
+    <p class="homeFoot"><button class="link" data-open="dlgHelp">操作教學與隱私說明</button>　·　不用登入、不收集個資，圖片與歌曲只在這台裝置處理。</p>
+  </div>
+</section>
+
+<!-- ===================== 創作室（身體繪畫／聲音繪畫／混合創作） ===================== -->
+<section id="studio" class="screen" hidden>
+  <header id="topbar" class="bar">
+    <button id="btnHome" title="回首頁">⌂ 首頁</button>
+    <strong id="modeName"></strong>
+    <span class="grow"></span>
+    <button id="btnUndo" title="復原（Ctrl+Z）">↶ 復原</button>
+    <button id="btnRedo" title="重做（Ctrl+Y）">↷ 重做</button>
+    <button id="btnClear">🗑 清空</button>
+    <button id="btnPalette" title="打開大調色盤（觸控）">🎨 調色盤</button>
+    <button id="btnLayout">⇔ 畫布最大化</button>
+    <button id="btnToPlay" title="把這張畫送到圖像演奏">🎹 送去演奏</button>
+    <button id="btnSave" class="primary">💾 儲存 PNG</button>
+    <button id="btnFull" title="全螢幕">⛶</button>
+    <button id="btnHideBar" title="隱藏工具列">▴</button>
+    <button data-open="dlgHelp" title="操作說明">？</button>
+  </header>
+  <div class="body">
+    <aside id="side">
+      <section id="camPanel" class="panel">
+        <h2>攝影機與手勢</h2>
+        <div class="camBox">
+          <video id="cam" playsinline muted></video>
+          <canvas id="camSkel"></canvas>
+          <div id="camOff">攝影機未開啟<br><small>不開也可以直接用手指在畫布上畫</small></div>
+        </div>
+        <div id="camStatus" class="status off"><i></i><span>攝影機未開啟</span></div>
+        <div id="handStatus" class="handStatus"></div>
+        <div class="row">
+          <button id="btnCam" class="primary">📷 開啟攝影機</button>
+          <button id="btnCamStop" hidden>■ 停止攝影機</button>
+        </div>
+        <div class="row seg" role="radiogroup" aria-label="慣用手">
+          <span class="lbl">慣用手</span>
+          <button data-hand="left">左手</button><button data-hand="right">右手</button>
+        </div>
+        <label class="row">落筆方式
+          <select id="penMode">
+            <option value="fist">握拳＝提筆，張開＝落筆</option>
+            <option value="pinch">捏合才畫（較保守）</option>
+          </select>
+        </label>
+        <label class="row chk"><input type="checkbox" id="oneHand"> 單手模式（調色改用觸控，平板較順）</label>
+        <button id="btnCalib">🎯 重新校準手勢</button>
+      </section>
+
+      <section id="brushPanel" class="panel">
+        <h2>筆刷</h2>
+        <div id="tools" class="tools"></div>
+        <div id="swatches" class="swatches"></div>
+        <label class="row">自訂顏色 <input type="color" id="customColor" value="#1c1a18"></label>
+        <label class="slider">粗細 <input type="range" id="size" min="2" max="100" value="30"><output></output></label>
+        <label class="slider">墨色濃淡 <input type="range" id="density" min="5" max="100" value="85"><output></output></label>
+        <label class="slider">乾濕（左乾右濕） <input type="range" id="wetness" min="0" max="100" value="45"><output></output></label>
+        <label class="slider">透明度 <input type="range" id="opacity" min="10" max="100" value="100"><output></output></label>
+      </section>
+
+      <section id="musicPanel" class="panel">
+        <h2>音樂生成</h2>
+        <label class="fileBtn primary">🎵 匯入歌曲<input type="file" id="songFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"></label>
+        <div id="songName" class="muted">尚未匯入（MP3、WAV、M4A…）</div>
+        <div class="row">
+          <button id="btnSongPlay" disabled>▶ 播放</button>
+          <button id="btnSongRestart" disabled>↺ 從頭重畫</button>
+          <button id="btnFreeze" disabled>❄ 凍結畫面</button>
+        </div>
+        <progress id="songProgress" value="0" max="1"></progress>
+        <canvas id="meter" width="560" height="120" aria-label="音訊分析"></canvas>
+        <label class="row">視覺風格 <select id="vStyle"></select></label>
+        <label class="row">色彩組合 <select id="vPalette"></select></label>
+        <label class="slider">畫面密度 <input type="range" id="vDensity" min="20" max="250" value="100"><output></output></label>
+        <label class="row">隨機種子 <input type="number" id="vSeed" value="2026" min="1" max="99999"><button id="btnSeed" title="換一個種子">🎲</button></label>
+        <p class="muted small">程式只看音量、頻率與節奏，不理解歌詞，也不判斷情緒。風格與色彩由你決定；同一首歌＋同樣設定＋同一種子，會畫出相近的結果。</p>
+      </section>
+      <p id="hint" class="hint"></p>
+    </aside>
+
+    <main id="stage">
+      <div id="art"></div>
+      <div id="gpal" hidden>
+        <div class="gpalHead">調色盤 <small>食指指著選項、捏合確認；再握拳 0.5 秒收起</small></div>
+        <div id="gpalGrid" class="gpalGrid"></div>
+      </div>
+      <div id="calib" hidden><div><b>重新校準</b><p>請只把<strong id="calibHand"></strong>舉到攝影機前，手掌張開，停約 1 秒。</p><progress id="calibProg" value="0" max="1"></progress><button id="calibCancel">取消</button></div></div>
+    </main>
+  </div>
+  <button id="showBar" class="floatBtn" hidden title="顯示工具列">☰ 工具列</button>
+  <div id="camChip" class="floatChip" hidden><i></i>攝影機使用中 <button id="chipStop">停止</button></div>
+</section>
+
+<!-- ===================== 圖像演奏 ===================== -->
+<section id="play" class="screen" hidden>
+  <header class="bar">
+    <button id="btnHome2">⌂ 首頁</button>
+    <strong>圖像演奏｜Art to Music</strong>
+    <span class="grow"></span>
+    <span id="aPos" class="muted"></span>
+    <button id="btnFull2" title="全螢幕">⛶</button>
+    <button data-open="dlgHelp">？</button>
+  </header>
+  <div class="body">
+    <aside id="playSide">
+      <section class="panel">
+        <h2>匯入兩張圖比較</h2>
+        <div class="slots">
+          <div class="slot" id="slotA"><b>A 手繪作品</b><canvas id="thumbA" width="160" height="160"></canvas><span id="nameA" class="muted small">尚未匯入</span>
+            <label class="fileBtn">匯入圖片<input type="file" id="fileA" accept="image/png,image/jpeg,image/webp"></label></div>
+          <div class="slot" id="slotB"><b>B AI 作品</b><canvas id="thumbB" width="160" height="160"></canvas><span id="nameB" class="muted small">尚未匯入</span>
+            <label class="fileBtn">匯入圖片<input type="file" id="fileB" accept="image/png,image/jpeg,image/webp"></label></div>
+        </div>
+        <div class="row seg"><button id="listenA">聽 A</button><button id="listenB">聽 B</button><button id="abSwap">⇄ A/B 切換</button></div>
+      </section>
+      <section class="panel">
+        <h2>演奏</h2>
+        <div class="row transport">
+          <button id="aPlay" class="primary">▶ 播放</button><button id="aPause" hidden>⏸ 暫停</button>
+          <button id="aStop">⏹ 停止</button><button id="aReplay">↻ 重新演奏</button>
+        </div>
+        <label class="row chk"><input type="checkbox" id="aLoop"> 循環播放</label>
+        <div class="grid2">
+          <label>掃描方向<select id="aDir"></select></label>
+          <label>掃描速度<select id="aSpeed"></select></label>
+          <label>音階<select id="aScale"></select></label>
+          <label>音色<select id="aTimbre"></select></label>
+          <label>音域<select id="aRegister"></select></label>
+          <label>音符密度<select id="aDensity"></select></label>
+        </div>
+        <label class="row chk"><input type="checkbox" id="aGrid" checked> 顯示分析格（哪些地方會發聲）</label>
+      </section>
+      <section class="panel">
+        <h2>輸出</h2>
+        <div class="row">
+          <button id="aWav">⬇ 匯出 WAV</button>
+          <button id="aSaveSet">💾 儲存參數</button>
+          <label class="fileBtn">📂 載入參數<input type="file" id="aLoadSet" accept="application/json,.json"></label>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>A / B 比較</h2>
+        <table id="cmp" class="cmp"></table>
+        <details class="muted small"><summary>聲音是怎麼來的？</summary>
+          <ul>
+            <li>上下位置 → 音高（上高下低；「上至下」掃描時改成左低右高）</li>
+            <li>色相 → 音色變化：紅橙黃較亮、綠居中、藍紫較圓潤、黑白灰為基本音色</li>
+            <li>明暗對比 → 力度（越明顯越大聲）</li>
+            <li>飽和度 → 音色亮度</li>
+            <li>新出現的線條、邊緣 → 新的音；同一高度持續的色塊 → 長音</li>
+            <li>高度 3 格以上的色塊 → 和弦；每小節依墨色重心配低音</li>
+            <li>掃描速度 → 演奏速度；音符密度 → 發聲門檻與同時音數</li>
+          </ul>
+          同一張圖＋同樣設定，每次演奏都完全一樣（沒有用亂數）。
+        </details>
+      </section>
+    </aside>
+    <main id="playStage">
+      <canvas id="playCanvas"></canvas>
+      <div id="playEmpty" class="empty">先在左邊匯入一張圖片（JPG、PNG、WebP），<br>或在「身體繪畫」按「🎹 送去演奏」。</div>
+    </main>
+  </div>
+</section>
+
+<!-- ===================== 對話框 ===================== -->
+<dialog id="dlgHand">
+  <h2>你的慣用手是？</h2>
+  <p>慣用手是<b>畫筆</b>，另一隻手是<b>調色盤</b>。之後可以在左側面板更改。</p>
+  <div class="row big"><button data-pick="left">✋ 左手慣用</button><button data-pick="right">右手慣用 ✋</button></div>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <p id="confirmText"></p>
+  <div class="row end"><button id="confirmNo">取消</button><button id="confirmYes" class="danger">確定</button></div>
+</dialog>
+
+<dialog id="dlgExport">
+  <h2>儲存作品</h2>
+  <div class="exportBody">
+    <div class="previewBox"><img id="exportImg" alt="作品預覽"></div>
+    <div>
+      <label class="row">尺寸 <select id="exportSize"><option value="1200">1200 × 1200</option><option value="1600" selected>1600 × 1600</option></select></label>
+      <label class="row chk"><input type="checkbox" id="exportBg" checked> 保留背景色（取消＝透明背景）</label>
+      <label class="row">檔名 <input id="exportName" value="我的家鄉的聲音_作品"> .png</label>
+      <p class="muted small">圖片只包含畫布，不含攝影機畫面與按鈕。檔案會存到裝置的「下載」資料夾，可再用其他工具加上歌名與文字。</p>
+      <div class="row end"><button data-close>取消</button><button id="exportGo" class="primary">⬇ 下載 PNG</button></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlgHelp">
+  <h2>操作教學</h2>
+  <div class="help">
+    <h3>身體繪畫</h3>
+    <ul>
+      <li>先選慣用手：慣用手＝畫筆，另一隻手＝調色盤。</li>
+      <li><b>畫筆手</b>：先<b>握拳</b>（提筆，移動不會畫），<b>張開手指</b>就落筆。拇指和食指越近筆越細、越開越粗；五指全開＝散鋒。慢慢移動線條柔和，快速移動會飛白、潑墨。</li>
+      <li>手離開畫面、移出畫布或握拳都會抬筆；回來時要先握拳一次才會再畫，避免意外畫線。</li>
+      <li>覺得握拳不好用，可在左側改成「捏合才畫」：拇指和食指捏住時才畫，粗細用滑桿。</li>
+      <li><b>調色手</b>：手掌張開＝待命。<b>握拳約 0.5 秒</b>叫出調色盤，用食指指著選項、<b>捏合</b>確認；再握拳 0.5 秒收起。</li>
+      <li>畫筆或調色手常常認錯時，按「🎯 重新校準手勢」。平板較慢時可勾「單手模式」，調色改按「🎨 調色盤」。</li>
+      <li>沒有攝影機也能用：手指、觸控筆、滑鼠直接在畫布上畫。</li>
+    </ul>
+    <h3>聲音繪畫與混合創作</h3>
+    <ul>
+      <li>匯入歌曲後按播放，畫面會跟著音量、低中高頻與節奏生成。可選風格、色彩、密度與種子。</li>
+      <li>「❄ 凍結畫面」停止生成（音樂繼續）。混合創作可在凍結後用手勢或觸控加筆觸，復原只影響手繪圖層，不會破壞音樂底圖。</li>
+    </ul>
+    <h3>圖像演奏</h3>
+    <ul>
+      <li>匯入 A（手繪）與 B（AI）兩張圖，用同樣的設定分別演奏，按「⇄ A/B 切換」在同一個位置換圖比較。</li>
+      <li>可匯出 WAV，並儲存／載入轉譯參數。</li>
+    </ul>
+    <h3>隱私</h3>
+    <ul>
+      <li>不需要註冊或登入，不收集姓名、學號或任何個資。</li>
+      <li>攝影機畫面只在這台裝置即時分析手的位置，不錄影、不存檔、不上傳。左側的燈號顯示攝影機是否使用中，可隨時按「停止攝影機」。</li>
+      <li>歌曲、圖片與作品只在瀏覽器裡處理，儲存時由瀏覽器下載到你的裝置。</li>
+      <li>第一次開啟攝影機時，會從網路下載手部追蹤程式與模型（約 17 MB，只下載程式，不傳送你的資料）。</li>
+    </ul>
+  </div>
+  <div class="row end"><button data-close class="primary">知道了</button></div>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
