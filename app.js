@@ -54,16 +54,17 @@ document.addEventListener('click', e => {
 /* ---------- 畫布與筆刷 ---------- */
 const board = new ArtBoard($('art'));
 const history = new History(board.paintCtx, ART_SIZE, { onChange: updateButtons });
-const brush = new BrushEngine(board.paintCtx, history);
+const brush = new BrushEngine(board.paintCtx, history, board.stroke);
 const canDraw = () => S.mode === 'draw' || S.mode === 'mix';
 let seedCounter = 1;
-const brushOptions = () => ({
+const brushOptions = who => ({
+  smooth: who === 'hand' ? .4 : .65,
   tool: S.tool, rgb: hexToRgb(S.color), size: 2 + S.size * .9, density: S.density / 100, wetness: S.wetness / 100,
   opacity: S.opacity / 100, seed: (Date.now() ^ (seedCounter++ * 2654435761)) >>> 0,
 });
 let penOwner = null, touchUsed = false;   // 學生開始用手指畫，就收起「開啟攝影機」提示卡                // 'touch' 或 'hand'：同一時間只有一個來源在畫
 const pen = {
-  down(pt, who) { if (penOwner) return; penOwner = who; brush.begin(pt, brushOptions()); brush.move(pt); },
+  down(pt, who) { if (penOwner) return; penOwner = who; brush.begin(pt, brushOptions(who)); brush.move(pt); },
   move(pt, who) { if (penOwner === who) brush.move(pt); },
   up(who) { if (penOwner !== who) return; penOwner = null; brush.end(); },
 };
@@ -320,12 +321,6 @@ function drawOverlay(now) {
   const g = board.overlayCtx, k = board.overlayScale || 1;
   g.clearRect(0, 0, board.overlay.width, board.overlay.height);
   const r = board.rect();
-  if ($('art').classList.contains('showCam')) for (const t of gestures.tracks) {   // 畫布上的手部骨架
-    g.strokeStyle = t.role === 'pen' ? 'rgba(226,85,58,.75)' : t.role === 'aux' ? 'rgba(240,184,74,.8)' : 'rgba(150,150,150,.5)';
-    g.lineWidth = 4; g.lineCap = 'round'; g.beginPath();
-    for (const [a, b] of BONES) { const p = gestures.h.mapPen(t.pts[a].x, t.pts[a].y), q = gestures.h.mapPen(t.pts[b].x, t.pts[b].y); g.moveTo(p.x * k, p.y * k); g.lineTo(q.x * k, q.y * k); }
-    g.stroke();
-  }
   for (const t of gestures.tracks) {                    // 手停在快選按鈕上
     if (!t.cursor || t.role === 'ignore' || !$('gpal').hidden) { t.dockProg = 0; continue; }
     const sx = t.role === 'pen' ? r.left + t.cursor.x / ART_SIZE * r.width : t.cursor.x, sy = t.role === 'pen' ? r.top + t.cursor.y / ART_SIZE * r.height : t.cursor.y;
@@ -342,14 +337,13 @@ function drawOverlay(now) {
       if (!canDraw()) continue;
       const rad = Math.max(4, (2 + S.size * .9) * (t.pressure ?? 1) * (t.spread ? 1.8 : 1)) * k;
       const x = t.cursor.x * k, y = t.cursor.y * k;
-      g.lineWidth = 3;
-      if (t.state === 'down') { g.fillStyle = rgba(hexToRgb(S.color), .35); g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); g.strokeStyle = '#e2553a'; }
-      else { g.setLineDash([6, 6]); g.strokeStyle = '#2b6cb0'; }
-      g.beginPath(); g.arc(x, y, rad, 0, 7); g.stroke(); g.setLineDash([]);
-      g.font = `${Math.round(14 * Math.max(1, k * 1.2))}px sans-serif`; g.fillStyle = '#222';
-      const label = t.state === 'down' ? '落筆' : gestures.penMode === 'pinch' ? '提筆（捏合落筆）' : t.sawFist ? '提筆（張開落筆）' : '先握拳一次';
-      g.fillText(label, x + rad + 6, y + 5);
-    } else if (t.role === 'aux') {
+      // 只畫一個圓圈表示筆刷大小：實線＝落筆，虛線＝提筆
+      g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.9)';
+      if (t.state !== 'down') g.setLineDash([6, 6]);
+      g.beginPath(); g.arc(x, y, rad, 0, 7); g.stroke();
+      g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,.7)'; g.beginPath(); g.arc(x, y, rad + 2, 0, 7); g.stroke(); g.setLineDash([]);
+
+    } else if (t.role === 'aux' && (!$('gpal').hidden || t.charge > 0)) {   // 調色手只在叫出調色盤時顯示
       const x = (t.cursor.x - r.left) / r.width * board.overlay.width, y = (t.cursor.y - r.top) / r.height * board.overlay.height;
       g.fillStyle = '#f0b84a'; g.strokeStyle = '#222'; g.lineWidth = 2;
       g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.stroke();
